@@ -337,13 +337,21 @@ def create_app(overrides=None):
                 flash("Select at least one allocation.", "warning")
             else:
                 frm, to = target
-
-                def work():
-                    for i in ids:
-                        db.execute("UPDATE allocation SET status=%s WHERE allocation_id=%s AND status=%s", (to, int(i), frm))
-                done = db_write(work, f"{len(ids)} allocation(s) marked {to}.", url_for("dispatch"))
-                if done:
-                    return done
+                changed = 0
+                try:
+                    for i in ids:   # only rows still in the expected status change; count what really changed
+                        changed += db.execute_count("UPDATE allocation SET status=%s WHERE allocation_id=%s AND status=%s",
+                                                    (to, int(i), frm))
+                    db.commit()
+                    if changed:
+                        flash(f"{changed} allocation(s) marked {to}.", "success")
+                    if changed < len(ids):
+                        flash(f"{len(ids) - changed} selected allocation(s) were not {frm} any more, so they were left "
+                              "unchanged. Reload the page to see the current status.", "warning")
+                    return redirect(url_for("dispatch"))
+                except pymysql.MySQLError as err:
+                    db.rollback()
+                    flash(db.friendly_error(err), "danger")
         rows = db.query("""SELECT a.allocation_id, a.request_id, z.zone_name, i.item_name, i.unit, w.warehouse_name,
                                   a.quantity, a.status, a.allocated_on FROM allocation a
                              JOIN relief_request r ON r.request_id = a.request_id JOIN zone z ON z.zone_id = r.zone_id

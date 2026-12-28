@@ -42,6 +42,12 @@ def execute(sql, args=None):
         return cur.lastrowid
 
 
+def execute_count(sql, args=None):
+    """Run one statement and return how many rows it changed; the caller commits."""
+    with get_db().cursor() as cur:
+        return cur.execute(sql, args or ())
+
+
 def callproc(name, args=()):
     with get_db().cursor() as cur:
         cur.callproc(name, args)
